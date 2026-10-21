@@ -24,6 +24,7 @@
 - [API & tokens](API-and-Tokens)
 - [Printing & display](Printing-and-Display)
 - [Audit log](Audit-Log)
+- [Languages](Languages-and-Translations)
 
 **Reference**
 - [Settings](Settings-Reference)
@@ -31,6 +32,7 @@
 - [Data model](Data-Model)
 - [Glossary](Glossary)
 - [vs Tabbycat](Comparison-with-Tabbycat)
+- [Caching & indexing](Caching-Indexing-and-Performance)
 
 **Developers**
 - [Architecture](Architecture)

@@ -1,57 +1,111 @@
 # Email and notifications
 
-The **Email** page (sidebar → Setup, administrators) sends plain-text emails over your SMTP server and keeps a history. SMTP is configured with server environment variables ([Installation](Installation-and-Local-Development#environment-variables)); without it, sending fails before anything is recorded as sent.
+The **Email** page (sidebar → Public → Email, administrators only; titled *Tournament email*) sends plain-text email through your SMTP server, sends automatic notifications, holds the tournament's email templates and keeps a history. Everything is sent by the server; nothing is sent from the browser.
 
-## Sending a campaign
+## Setting up SMTP
 
-1. Pick a template or *Custom*: Tournament announcement, Round details, Adjudicator assignment, Feedback reminder, Adjudicator private portal credentials, Team private portal credentials.
-2. Pick recipients:
+SMTP is configured by whoever deploys CrabbyTab, as server environment variables (`SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`), plus `FIREBASE_SERVICE_ACCOUNT_JSON`; see [Installation](Installation-and-Local-Development). Credentials are never stored in tournament data. Port 587 uses STARTTLS, port 465 implicit TLS. Use **Send test email** on the Email page to check the setup.
 
-   | Group | Recipients |
+Without SMTP every send fails before anything is recorded as sent.
+
+## Sending an email by hand
+
+1. Under **Compose tournament email**, pick **Recipients**:
+
+   | Group | Who |
    | --- | --- |
    | All teams / Breaking teams / Non-breaking teams | Every speaker with an email on those teams |
-   | All adjudicators / Checked-in adjudicators / Trainees | |
+   | All adjudicators / Checked-in adjudicators / All trainees | Adjudicators with an email |
    | All participants | Teams and adjudicators |
-   | Round participants / Round adjudicators / Chairs / Panellists | For a selected round |
+   | Teams in a round / Adjudicators in a round / Chairs in a round / Panellists in a round | Needs a **Round** |
+   | Institution coaches and representatives | Coaches stored on institutions (registration representatives once saved as coaches) |
 
-   Addresses are de-duplicated (case-insensitive).
-3. Edit the subject and body, then send. A test email can be sent first.
+2. Pick a **Template**: Tournament announcement, Round details, Adjudicator assignment, Feedback reminder, Adjudicator private portal credentials, Team private portal credentials, or Custom. The two credential templates also switch the recipients to all adjudicators / all teams. Saved templates from **Email settings and templates** can be loaded with **Use in the compose form** (see below).
+3. Edit subject and message, check the preview, tick the confirmation and send.
 
-Limits: at most **100 unique recipients per send**, subject up to 200 characters (single line), body up to 20,000 characters.
+Each recipient gets a separate message. Addresses are de-duplicated (case-insensitive).
 
-### Placeholders
+**Limits:** at most **100 unique recipients per send**, subject up to 200 characters on one line, message up to 20,000 characters.
 
-`{{name}}` `{{email}}` `{{tournament}}` `{{team}}` `{{institution}}` `{{round}}` `{{debate}}` `{{venue}}` `{{chair}}` `{{panellists}}` `{{private_url}}` `{{passcode}}` `{{side}}` `{{result}}` `{{points}}` `{{ballot}}`
+### Variables
 
-Spaces inside the braces are allowed; an unknown placeholder is an error. If the template uses `{{private_url}}` or `{{passcode}}` and a recipient has none, the send is refused ("Generate private URLs and try again"). A send is also refused if one address would receive two different private links. For teams, each speaker receives the team's link.
+Write `{{variable}}` (spaces inside the braces are allowed). An unknown variable is an error.
+
+| Variables | Filled with |
+| --- | --- |
+| `name` `email` `tournament` `round` `institution` `team` | Always available (`team` empty for adjudicators) |
+| `long_name` | The team's long name with institution (Tabbycat LONG) |
+| `debate` `venue` `venue_url` `chair` `panellists` `position` | The recipient's debate in the chosen round; `position` is Chair, Panellist or Trainee |
+| `private_url` `passcode` `key` | The recipient's private portal link, passcode, and link key |
+| `speakers` `code_name` `emoji` `break_categories` | Team registration details (empty for adjudicators) |
+| `side` `result` `points` `ballot` `motions` | Filled only in the matching automatic notifications |
+| `entry` `url` `teams_allocated` `adjudicators_allocated` | Filled only in registration emails |
+
+Private links:
+
+- If the template uses `{{private_url}}` or `{{passcode}}` and a recipient has none, the send is refused ("Generate private URLs and try again").
+- A send is refused if one address would receive two different private links (for example a speaker on two teams).
+- Speakers get their team's link, or their own speaker link if they have one. Coaches have no private link.
 
 ## History and retries
 
-The history lists the last 50 campaigns with status (sending, completed, failed) and per-recipient results. **Retry failed** resends only to the failed recipients, once per campaign. Private links and passcodes are never stored in the history; a retry looks them up again.
+**Campaign history** lists the latest 50 sends (manual, retries and automatic notifications) with status, sender, counts and per-recipient errors. **Retry failed** resends only to failed recipients; each attempt can be retried once (retry the latest attempt after that). Private links and passcodes are never stored in the history; a retry looks them up again.
 
 ## Automatic notifications
 
-Opt in per event on the Email page. All are off by default.
+Turn each event on in **Automatic notifications** on the Email page. All are off by default.
 
-| Setting | Sent to | When |
+| Event | Sent to | When |
 | --- | --- | --- |
-| Draw released | Each team's speakers | The round's draw is released (panels show "TBA" until revealed) |
-| Draw released | Each allocated adjudicator | The draw is released **and** panels are revealed |
-| Team points | Each team's speakers | Results are published, the round is not silent and public results are on |
-| Ballot receipt | The submitting adjudicator | They submit a ballot from their private URL |
+| Draw released | Each team's speakers | The draw is released to teams (teams-only or full release) |
+| Draw released | Each adjudicator on a panel | The draw is fully released **and** panels are revealed |
+| Team results | Each team's speakers (result and running team points) | The round's results are released, the round is not silent and public results are on |
+| Motions released | Speakers and adjudicators in the round (motions and info slides) | Motions released and the draw fully released |
+| Ballot confirmed | Consensus: every adjudicator of the debate, trainees included. Voting: each voting adjudicator, with only their own sheet | The tab room confirms a result in a running round |
+| Ballot receipts | The adjudicator who submitted (private URL or public form); the debate's adjudicators when the tab room or staff enter and confirm a result | On submission or tab-room confirmation. Never for BP elimination rounds |
 
 How they work:
 
-- The server reads the **cloud copy**, so a release is emailed only after it has been **uploaded**. Each upload sends whatever is due; the Email page also has **Send due notifications now**.
-- Turning an event on first marks rounds already released in the cloud as skipped, so you do not email old rounds.
-- Each (event, round) is logged; recipients are sent in chunks of at most 100 per request, each claimed in a transaction first, so concurrent triggers do not double-send. Ballot receipts are sent once per ballot.
-- Running team points use released, non-silent preliminary rounds only. Teams without a confirmed result get no email. Elimination rounds are not covered.
-- Each send appears in the history as an automatic notification. A claimed chunk that fails is not retried automatically; use **Retry failed**.
-- A failing ballot receipt never fails the ballot submission.
-- Notification texts are fixed in code.
+- The server reads the **cloud copy**: a release is emailed only after it has been **uploaded**. Each upload sends what is due; **Send due notifications now** does the same on demand.
+- Turning an event on marks items already released in the cloud as done, so old rounds are not emailed (the message says how many were skipped).
+- Each event and round is sent once, in chunks of up to 100 recipients claimed in a transaction first, so concurrent triggers never double-send. A claimed chunk that fails is not resent automatically: use **Retry failed**.
+- Team results count released, non-silent preliminary rounds only. A team without a confirmed result gets no email (never a zero). Elimination rounds produce no team-results email.
+- Ballot confirmed only covers running rounds (draw out, not completed); confirmations in completed rounds are not emailed.
+- A failing receipt never fails the ballot submission.
 
-## Deliverability tips
+## Email settings and templates
 
-- Use an SMTP provider that authenticates your sending domain (SPF/DKIM), and set `SMTP_FROM` to an address on that domain.
+**Email settings and templates** (Email page) is stored on the server and applies to the next email at once (no upload needed):
+
+| Setting | Effect |
+| --- | --- |
+| Reply-To name / address | Added to every email the tournament sends: campaigns, retries, notifications, receipts, registration emails |
+| Email registrants | Sends *Registration received* and *Registration approved* to registrants |
+| Templates | Your own subject and message for each event below; **Reset this template to the default** undoes it. Unknown variables are refused on save |
+
+Templates: Draw released (teams), Draw released (adjudicators), Team results, Ballot receipt, Ballot confirmed, Motions released, Private URL, Feedback URL, Team registration details, Registration received, Registration approved, Places allocated, Institution registered.
+
+- **Private URL**, **Feedback URL** and **Team registration details** are sent by hand: **Use in the compose form** loads them (Team registration details also picks *All teams*). The team details email tells each speaker who is on their team, its code name, emoji and break categories.
+- **Places allocated** goes to an institution representative when their link is sent; **Institution registered** goes to an institution's contact when it registers (always sent). See [registration.md](https://github.com/The-Studio-of-Sadiq/crabbytab/blob/beta/docs/registration.md).
+
+## Delivery status (webhook)
+
+Every message carries an `X-CrabbyTab-Ref` header. If the server has `EMAIL_WEBHOOK_SECRET`, point your provider (or a small adapter) at `POST /api/email/webhook`, signed with an HMAC-SHA256 of the body in `X-CrabbyTab-Signature`. Campaign history then shows each address's latest status (delivered, bounce, open, and so on). Without the secret the endpoint is off; the settings panel shows whether it is configured. No provider is built in.
+
+## SMS relay
+
+The server has an SMS hook: with `SMS_WEBHOOK_URL` (https) and `SMS_WEBHOOK_SECRET`, an SMS would be posted, signed, to a relay you control (Twilio, Vonage, a gateway). **Nothing sends SMS yet**; it is an interface for future work. Phone numbers collected at registration must be in international format.
+
+## Tips
+
+- Use an SMTP provider that authenticates your sending domain (SPF/DKIM) and set `SMTP_FROM` to an address on that domain.
 - Check your provider's daily limit against teams × speakers × rounds.
 - Emails are plain text only.
+
+## Differences from Tabbycat
+
+- SMTP is the only built-in transport; delivery status needs your own webhook adapter.
+- No browser push notifications.
+- Sends are capped at 100 recipients each.
+
+More: [email-notifications.md](https://github.com/The-Studio-of-Sadiq/crabbytab/blob/beta/docs/email-notifications.md), [public-pages-and-notifications.md](https://github.com/The-Studio-of-Sadiq/crabbytab/blob/beta/docs/public-pages-and-notifications.md).
